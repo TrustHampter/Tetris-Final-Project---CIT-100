@@ -373,8 +373,8 @@ void dropPiece() {
   int possibleScores[4] = {40,100,300,1200};
 
   // Forces down as far as it can and creates new piece
-  while(canMove(2)) {
-    movePiece(2);
+  while(canMove(1)) {
+    movePiece(1);
   }
   newPiece();
 
