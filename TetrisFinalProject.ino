@@ -1,7 +1,6 @@
 // Libraries
 #include <RGBmatrixPanel.h>
 #include <EEPROM.h>
-#include <Vector.h>
 
 // RGB Matrix Setup
 #define CLK 11
