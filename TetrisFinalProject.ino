@@ -2,7 +2,7 @@
 #include <RGBmatrixPanel.h>
 #include <EEPROM.h>
 
-// RGB Matrix Setup
+// RGB Matrix Pins
 #define CLK 11
 #define OE   9
 #define LAT 10
@@ -24,35 +24,45 @@ RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 #define TB_COLOR 12678
 int colorsList[7] = {I_COLOR,L_COLOR,T_COLOR,O_COLOR,J_COLOR,S_COLOR,Z_COLOR};
 
-bool gameStarted = false;
 
+// General Variables
+bool gameStarted = false;
+const int eepromAddress = 0;
+
+// Buffer variables since function can't return arrays
 int truePosBuffer[2] = {-1,-1};
 int wallKickBuffer[2] = {0,0};
 
+// Bag Variables
 int bag[14] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 int bagIndex = 0;
+
+// Auto Drop Variables
 unsigned long dropTime = 0;
 int dropTick = 0;
 
+// Tetromino Variables
 int currentLocations[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
 double currentRelatives[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
 int currentRotation = 0;
 double currentRotationPoint[2] = {-1,-1};
 int currentType = -1;
-
 int oldLocations[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
 int oldType = -1;
 
+// Player input processing
 int playerLastMove = 0;
 int playerRepeatLockoutTime = 0;
 
-const int eepromAddress = 0;
+// Score Variables
 unsigned long highScore = EEPROM.read(eepromAddress);
 unsigned long score = 0;
 int combo = 0;
 
+// Testing Variable
 int testingBagOverride[14] = {0,0,6,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
 
+// Read the name of the array... That's what it is
 int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
                         {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
                         {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
@@ -66,28 +76,24 @@ int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-
 
 void setup() {
   Serial.begin(115200);
-  
-  // for(int index = 0; index<10; index++) {
-  //   for(int jndex = 0; jndex<20; jndex++) {
-  //     mainGrid[index][jndex] = -1;
-  //     Serial.print(mainGrid[index][jndex])
-  //   }
-  // }
   matrix.begin();
+
+  // Idk why it requires 45 and not 90
   matrix.setRotation(45);
+
+  // Show high score on Title Screen
   score = highScore;
   drawScoreLabel(-26);
   updateScore(-26);
   score = 0;
+
+  // Write the Title Screen Text
+  // Will move to seperate function when gameOver is added
   int mainTitleCharIDs[27] = {10,2,10,8,5,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
-  int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},
-  {0,40},{5,40},{10,40},{15,40},{20,40},{25,40},
-  {1,47},{6,47},{10,47},{15,47},{21,47},{27,47},
-  {1,54},{6,54},{11,54},{15,54},{20,54}};
+  int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
   for(int mainTitleIndex = 0; mainTitleIndex<27; mainTitleIndex++) {
     drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
   }
-  
 }
 
 
@@ -95,10 +101,14 @@ void setup() {
 
 
 void loop() {
+
+  // Check for light detector change, if detected, start game
+  // Activates automatically for now for testing purposes
   if(analogRead(A15) < 500 && millis() > 1000) {
+
+    // Clear Title Screen Text
     matrix.fillScreen(0);
     gameStarted = true;
-    dropTime = millis();
     
     // Draw the main outline of the playing area
     matrix.drawRect(5,4,22,42,TB_COLOR);
@@ -107,30 +117,35 @@ void loop() {
     drawScoreLabel(0);
     updateScore(0);
 
+    // Updates game variables
     generateBag();
     newPiece();
+    dropTime = millis();
   }
 
-  // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and drops the currentPiece by 1.
   while(gameStarted) {
+
+    // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and lowers the currentPiece by 1, until forced drop.
     while(millis() < dropTime + 1500) {
       // user inputs ran here
+
+      // Currently setup to take input from Serial Monitor
       while(Serial.available() == 0) {
 
       }
       String action = Serial.readString();
       action.trim();
       if(action == String("a")) {
-        if(canMove(3)) {
-          movePiece(3);
-        }
-      } else if(action == String("d")) {
-        if(canMove(1)) {
-          movePiece(1);
-        }
-      } else if(action == String("r")) {
         if(canMove(2)) {
           movePiece(2);
+        }
+      } else if(action == String("d")) {
+        if(canMove(0)) {
+          movePiece(0);
+        }
+      } else if(action == String("r")) {
+        if(canMove(1)) {
+          movePiece(1);
         }
       } else if(action == String("e")) {
         dropPiece();
@@ -144,14 +159,21 @@ void loop() {
         }
       }
     }
-    if(canMove(2)) {
-      // movePiece(2);
+
+    // Auto drop (Disabled for testing)
+    if(canMove(1)) {
+      // movePiece(1);
     } else if(dropTick < 2) {
       dropTick++;
     } else {
       dropPiece();
     }
     dropTime = millis();
+
+    if(!gameStarted) {
+      // Reset to Title Screen
+      // Reset all variables to default
+    }
   }
 }
 
@@ -161,7 +183,7 @@ void loop() {
 
 
 
-// put function definitions here:
+// Generates the bag Variable pseudo-randomly since TRUE RANDOM IS BASICALLY IMPOSSIBLE TO DO SIMPLY ON ARDUINO
 void generateBag() {
 
   // I think this works to help randomize
@@ -185,16 +207,15 @@ void generateBag() {
   bagIndex = 0;
 }
 
+// Converts the currentPiece variables to oldPiece variables, and generates a new Tetromino
 void newPiece() {
-  int pieceLocations[7][4][2] = {{{3,0},{4,0},{5,0},{6,0}},
-                                 {{3,1},{4,1},{5,1},{5,0}},
-                                 {{3,1},{4,1},{5,1},{4,0}},
-                                 {{4,1},{5,1},{4,0},{5,0}},
-                                 {{3,1},{4,1},{5,1},{3,0}},
-                                 {{3,1},{4,1},{4,0},{5,0}},
-                                 {{5,1},{4,1},{4,0},{3,0}}};
+
+  // Variables for default "spawn" locations of each Tetromino
+  int pieceLocations[7][4][2] = {{{3,0},{4,0},{5,0},{6,0}},{{3,1},{4,1},{5,1},{5,0}},{{3,1},{4,1},{5,1},{4,0}},{{4,1},{5,1},{4,0},{5,0}},{{3,1},{4,1},{5,1},{3,0}},{{3,1},{4,1},{4,0},{5,0}},{{5,1},{4,1},{4,0},{3,0}}};
   double pieceRelatives[7][4][2] = {{{-1.5,-0.5},{-0.5,-0.5},{0.5,-0.5},{1.5,-0.5}},{{-1,0},{0,0},{1,0},{1,-1}},{{-1,0},{0,0},{1,0},{0,-1}},{{-0.5,-0.5},{0.5,-0.5},{-0.5,0.5},{0.5,0.5}},{{-1,0},{0,0},{1,0},{-1,-1}},{{-1,0},{0,0},{0,-1},{1,-1}},{{1,0},{0,0},{1,0},{-1,-1}}};
   double pieceRotations[7][2] = {{4.5,0.5},{4,1},{4,1},{4.5,0.5},{4,1},{4,1},{4,1}};
+  
+  // Will remove this if() later, only here to override the bag
   if(testingBagOverride[bagIndex] == -1) {
     oldType = currentType;
     currentType = bag[bagIndex];
@@ -205,6 +226,7 @@ void newPiece() {
     currentRotation = 0;
   }
 
+  // Cycles through several Variables, changing their data
   for(int replaceIndex = 0; replaceIndex<4; replaceIndex++) {
     oldLocations[replaceIndex][0] = currentLocations[replaceIndex][0];
     oldLocations[replaceIndex][1] = currentLocations[replaceIndex][1];
@@ -218,16 +240,10 @@ void newPiece() {
     currentRelatives[replaceIndex][0] = pieceRelatives[currentType][replaceIndex][0];
     currentRelatives[replaceIndex][1] = pieceRelatives[currentType][replaceIndex][1];
   }
-  Serial.print(currentRotationPoint[0]);
-  Serial.print(":");
-  Serial.println(currentRotationPoint[1]);
   currentRotationPoint[0] = pieceRotations[currentType][0];
   currentRotationPoint[1] = pieceRotations[currentType][1];
-  Serial.print(currentRotationPoint[0]);
-  Serial.print(":");
-  Serial.println(currentRotationPoint[1]);
 
-  // At the end
+  // Increase bagIndex by 1 to change what is drawn next, and if nothing is to be drawn next, refresh the bag
   bagIndex++;
   if(bagIndex == 14) {
     bagIndex = 0;
@@ -236,11 +252,12 @@ void newPiece() {
   updateBlocks(false);
 }
 
+// Check if the currentPiece can rotate a given direction (Currently without wall kicks, will add soon)
 bool canRotate(int direction) {
-  // cw = 0 // ccw = 1
   double tempRelatives[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
+
+  // Update temporary relative positions to the potential new positions
   if(direction == 0) {
-    // (y,-x)
     for(int index = 0; index<4; index++) {
       tempRelatives[index][0] = currentRelatives[index][1];
       tempRelatives[index][1] = currentRelatives[index][0]*-1;
@@ -251,6 +268,8 @@ bool canRotate(int direction) {
       tempRelatives[index][1] = currentRelatives[index][0];
     }
   }
+
+  // Go through each tempRelative to find if any are either out of bounds or overlap with other tiles
   for(int index = 0; index<4; index++) {
     if(inBounds(currentRotationPoint[0]+tempRelatives[index][0],currentRotationPoint[1]+tempRelatives[index][1])) {
       if(mainGrid[int(currentRotationPoint[0]+tempRelatives[index][0])][int(currentRotationPoint[1]+tempRelatives[index][1])] != -1) {
@@ -263,8 +282,11 @@ bool canRotate(int direction) {
   return true;
 }
 
+// Will rotate the currentPiece in the given direction
 void rotatePiece(int direction) {
   double tempRelatives[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
+
+  // Update temporary relative positions to the potential new positions
   if(direction == 0) {
     for(int index = 0; index<4; index++) {
       tempRelatives[index][0] = currentRelatives[index][1];
@@ -276,16 +298,8 @@ void rotatePiece(int direction) {
       tempRelatives[index][1] = currentRelatives[index][0];
     }
   }
-  Serial.print(currentRotationPoint[0]);
-  Serial.print(":");
-  Serial.println(currentRotationPoint[1]);
-  for(int index = 0; index<4; index++) {
-    Serial.print(currentRotationPoint[0] + tempRelatives[index][0]);
-    Serial.print(":");
-    Serial.print(currentRotationPoint[1] + tempRelatives[index][1]);
-    Serial.print("    ");
-  }
-  Serial.println();
+
+  // Update currentLocations to oldLocations, and update all the current Tetromino Variables
   for(int index = 0; index<4; index++) {
     oldLocations[index][0] = currentLocations[index][0];
     oldLocations[index][1] = currentLocations[index][1];
@@ -301,15 +315,20 @@ void rotatePiece(int direction) {
   updateBlocks(true);
 }
 
+// Checks if the current Tetromino can move in the given direction
 bool canMove(int direction) {
+
+  // Takes the int direction (0-2) and turns it into an array that is applied more conveniently
   int directionToCheck[2] = {0,0};
-  if(direction == 1) {
+  if(direction == 0) {
     directionToCheck[0]++;
-  } else if(direction == 2) {
+  } else if(direction == 1) {
     directionToCheck[1]++;
-  } else if(direction == 3) {
+  } else if(direction == 2) {
     directionToCheck[0]--;
   }
+
+  // Check if each potential position is in bounds and doesn't overlap other tiles
   for(int moveCheckIndex = 0; moveCheckIndex<4; moveCheckIndex++) {
     int posToCheck[2] = {currentLocations[moveCheckIndex][0]+directionToCheck[0],currentLocations[moveCheckIndex][1]+directionToCheck[1]};
     if(inBounds(posToCheck[0],posToCheck[1])) {
@@ -323,15 +342,20 @@ bool canMove(int direction) {
   return true;
 }
 
+// Will move the currentPiece in the given direction
 void movePiece(int direction) {
+
+  // Takes the int direction (0-2) and turns it into an array that is applied more conveniently
   int directionToMove[2] = {0,0};
-  if(direction == 1) {
+  if(direction == 0) {
     directionToMove[0]++;
-  } else if(direction == 2) {
+  } else if(direction == 1) {
     directionToMove[1]++;
-  } else if(direction == 3) {
+  } else if(direction == 2) {
     directionToMove[0]--;
   }
+
+  // Sets current Tetromino Variables into old, and updates to new data
   for(int moveIndex = 0; moveIndex<4; moveIndex++) {
     oldLocations[moveIndex][0] = currentLocations[moveIndex][0];
     oldLocations[moveIndex][1] = currentLocations[moveIndex][1];
@@ -344,13 +368,17 @@ void movePiece(int direction) {
   updateBlocks(true);
 }
 
+// Will move the current Tetromino as far down as it can, before making a new piece. Also checks for line clearing and scoring
 void dropPiece() {
   int possibleScores[4] = {40,100,300,1200};
+
+  // Forces down as far as it can and creates new piece
   while(canMove(2)) {
     movePiece(2);
   }
   newPiece();
 
+  // Finds what rows were placed within, as to not check them twice
   int linesCleared = 0;
   int rows[4] = {-1,-1,-1,-1};
   for(int scanIndex = 0; scanIndex<4; scanIndex++) {
@@ -358,6 +386,8 @@ void dropPiece() {
       rows[indexOf(rows,-1)] = oldLocations[scanIndex][1];
     }
   }
+
+  // Makes sure that everything is in descending order
   bool inOrder = false;
   while(!inOrder) {
     inOrder = true;
@@ -371,8 +401,10 @@ void dropPiece() {
     }
   }
 
+  // Array for how much each row must be repositioned
   int rowGrabs[20] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 
+  // Scan through each row placed within, checking if it is full
   for(int index = 0; index<4; index++) {
     if(rows[index] != -1) {
       bool fullRow = true;
@@ -382,6 +414,8 @@ void dropPiece() {
           break;
         }
       }
+
+      // If a row is found to be full, update what lines need to be offset and by how much
       if(fullRow) {
         linesCleared++;
         for(int backlog = rows[index]; backlog>=0; backlog--) {
@@ -391,9 +425,11 @@ void dropPiece() {
     }
   }
 
-
+  // Updates the grid data only if lines were actually filled
   if(linesCleared > 0) {
     combo++;
+
+    // Reposition grid data
     for(int row = 19; row>=0; row--) {
       for(int col = 0; col<10; col++) {
         if(row - rowGrabs[row] >= 0) { 
@@ -405,52 +441,44 @@ void dropPiece() {
     }
     clearGrid();
     drawGrid();
+
+    // Update score and redraw the new block as it get cleared from the clear/draw from before
     score+=possibleScores[linesCleared-1]*combo;
     updateBlocks(false);
     updateScore(0);
   } else {
+    
+    // Clear combo if no lines were cleared
     combo = 0;
   }
+
+  // Reset Auto Drop Variables
   dropTime = millis();
   dropTick = 0;
 }
 
-int getMin(int arr[]) {
-  int min = 10000;
-  for(int index = 0; index<4; index++) {
-    if(arr[index] < min) {
-      min = arr[index];
-    }
-  }
-  return min;
-}
-
-int getMax(int arr[]) {
-  int max = -1;
-  for(int index = 0; index<4; index++) {
-    if(arr[index] > max) {
-      max = arr[index];
-    }
-  }
-  return max;
-}
-
 // Updates the visuals of the currentPiece
 void updateBlocks(bool full) {
+
+  // If the bool full is true, it will clear the old position
   if(full) {
     for(int removalIndex = 0; removalIndex<4; removalIndex++) {
         drawLargePixel(oldLocations[removalIndex][0],oldLocations[removalIndex][1],0);
     }
   }
+
+  // Draw the current position
   for(int newIndex = 0; newIndex<4; newIndex++) {
     drawLargePixel(currentLocations[newIndex][0],currentLocations[newIndex][1],colorsList[currentType]);
   }
 }
 
+// Clears the playable grid
 void clearGrid() {
   matrix.fillRect(6,5,20,40,0);
 }
 
+// Draws every tile of the playable grid with colors
 void drawGrid() {
   for(int col = 0; col<10; col++) {
     for(int row = 0; row<20; row++) {
@@ -461,6 +489,7 @@ void drawGrid() {
   }
 }
 
+// Draws a 2x2 square at the given position, with the given color
 void drawLargePixel(int x, int y, uint16_t color) {
   updateTruePos(x,y);
   matrix.drawPixel(truePosBuffer[0],  truePosBuffer[1]  ,   color);
@@ -469,6 +498,7 @@ void drawLargePixel(int x, int y, uint16_t color) {
   matrix.drawPixel(truePosBuffer[0]+1,truePosBuffer[1]+1,   color);
 }
 
+// Draws the "SCORE" text label at the 49th row, yOff used for Title Screen
 void drawScoreLabel(int yOff) {
   int charArrLengths[5] = {10,9,10,12,13};
   int charRelatives[5][13][2] = {{{0,1},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,3},{0,0},{0,0},{0,0}},{{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,3},{0,0},{0,0},{0,0},{0,0}},{{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,2},{3,3},{0,0},{0,0},{0,0}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{2,0},{2,2},{2,3},{3,1},{3,4},{0,0}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,4}}};
@@ -479,20 +509,33 @@ void drawScoreLabel(int yOff) {
   }
 }
 
+// Draws the current score at the 56th row, yOff used for Title Screen
 void updateScore(int yOff) {
+
+  // Clear old score visuals
   matrix.fillRect(4,55,24,5,0);
+
+  // Convert score into a string for reading individual values
   String sScore = String(score);
   int zeroCount = 5 - sScore.length();
+
+  // Column position to draw at
   int numPos = 4;
+
+  // Draws the filler zeros that are not displayed in a normal int
   while(zeroCount > 0) {
     drawNumber(0,numPos,55+yOff);
     numPos+=5;
     zeroCount--;
   }
+
+  // Go through each number, drawing it at their correct locations
   for(int scoreIndex = 0; scoreIndex<sScore.length(); scoreIndex++) {
     drawNumber(toInt(sScore.charAt(scoreIndex)),numPos,55+yOff);
     numPos+=5;
   }
+
+  // If the score is exactly zero, it won't display the final zero without this
   if(score == 0) {
     drawNumber(0,numPos-5,55+yOff);
   }
@@ -507,6 +550,7 @@ void drawNumber(int number, int x, int y) {
   }
 }
 
+// Draws a given letter at the given position
 void drawChar(int whichChar, int x, int y) {
   int charsArrLengths[11] = {13,9,13,10,12,9,12,10,12,10,9};
   int chars[11][13][2] = {{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,1},{3,3}},
@@ -525,6 +569,7 @@ void drawChar(int whichChar, int x, int y) {
   }
 }
 
+// Returns if the given position is within the bounds of the playable grid
 bool inBounds(int x, int y) {
   if(x < 10 && x >= 0 && y < 20 && y >= 0) {
     return true;
@@ -532,11 +577,14 @@ bool inBounds(int x, int y) {
   return false;
 }
 
+// Sets the truePosBuffer to the (x,y) of the LED Matrix from the given playable (x,y)
 void updateTruePos(int x, int y) {
   truePosBuffer[0] = (x*2)+6;
   truePosBuffer[1] = (y*2)+5;
 }
 
+// Converts an alphanumeric character (An int bound within '') into an actual int
+// Doesn't need to be a function, I just like it being here
 int toInt(char stringToInt) {
   for(int tiIndex = 0; tiIndex<=10; tiIndex++) {
     if(stringToInt == (tiIndex + '0')) {
@@ -545,6 +593,7 @@ int toInt(char stringToInt) {
   }
 }
 
+// Returns the index of the target at the earliest location within the given array
 int indexOf(int arr[], int target) {
   for (int i = 0; i < 4; i++) {
     if (arr[i] == target) {
@@ -554,21 +603,7 @@ int indexOf(int arr[], int target) {
   return -1;
 }
 
-// void reverseOrder(int arr[]) {
-//   bool inOrder = false;
-//   while(!inOrder) {
-//     inOrder = true;
-//     for(int sortingIndex = 0; sortingIndex<sizeof(arr)-1; sortingIndex++) {
-//       if(arr[sortingIndex] > arr[sortingIndex+1]) {
-//         inOrder = false;
-//         int tempValue = arr[sortingIndex+1];
-//         arr[sortingIndex+1] = arr[sortingIndex];
-//         arr[sortingIndex] = tempValue;
-//       }
-//     }
-//   }
-// }
-
+// Prints the entire grid into the Serial Monitor (To be removed after testing is complete)
 void printGrid() {
   for(int row = 0; row<20; row++) {
     String output = "";
