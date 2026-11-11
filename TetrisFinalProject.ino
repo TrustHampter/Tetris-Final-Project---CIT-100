@@ -13,6 +13,12 @@
 
 RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 
+// Joystick Pins
+#define MOVEX_PIN A5
+#define MOVEY_PIN A6
+
+#define ROTATE_PIN A7
+
 // Colors
 #define I_COLOR 2047
 #define L_COLOR 63503
@@ -23,7 +29,6 @@ RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 #define Z_COLOR 63488
 #define TB_COLOR 12678
 int colorsList[7] = {I_COLOR,L_COLOR,T_COLOR,O_COLOR,J_COLOR,S_COLOR,Z_COLOR};
-
 
 // General Variables
 bool gameStarted = false;
@@ -52,7 +57,8 @@ int oldType = -1;
 
 // Player input processing
 int playerLastMove = 0;
-int playerRepeatLockoutTime = 0;
+unsigned long playerRepeatLockoutTime = 0;
+unsigned long playerLastTime = 0;
 
 // Score Variables
 unsigned long highScore = EEPROM.read(eepromAddress);
@@ -60,7 +66,7 @@ unsigned long score = 0;
 int combo = 0;
 
 // Testing Variable
-int testingBagOverride[14] = {0,0,6,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+int testingBagOverride[14] = {6,6,6,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
 
 // Read the name of the array... That's what it is
 int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
@@ -75,6 +81,9 @@ int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-
                         {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
 
 void setup() {
+  pinMode(MOVEX_PIN, INPUT);
+  pinMode(MOVEY_PIN, INPUT);
+  pinMode(ROTATE_PIN, INPUT);
   Serial.begin(115200);
   matrix.begin();
 
@@ -124,45 +133,56 @@ void loop() {
   }
 
   while(gameStarted) {
-
+    Serial.println(analogRead(MOVEX_PIN));
     // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and lowers the currentPiece by 1, until forced drop.
     while(millis() < dropTime + 1500) {
       // user inputs ran here
-
-      // Currently setup to take input from Serial Monitor
-      while(Serial.available() == 0) {
-
-      }
-      String action = Serial.readString();
-      action.trim();
-      if(action == String("a")) {
-        if(canMove(2)) {
-          movePiece(2);
+      int xInput = analogRead(MOVEX_PIN);
+      int yInput = analogRead(MOVEY_PIN);
+      int rInput = analogRead(ROTATE_PIN);
+      if(playerRepeatLockoutTime <= millis() ) {
+        if(xInput < 350) {
+          if(canMove(0)) {
+            movePiece(0);
+            updateLockout(0);
+          }
         }
-      } else if(action == String("d")) {
-        if(canMove(0)) {
-          movePiece(0);
+        if(xInput > 650) {
+          if(canMove(2)) {
+            movePiece(2);
+            updateLockout(1);
+          }
         }
-      } else if(action == String("r")) {
-        if(canMove(1)) {
-          movePiece(1);
+        if(yInput < 350) {
+          if(canMove(1)) {
+            movePiece(1);
+            updateLockout(2);
+          }
         }
-      } else if(action == String("e")) {
-        dropPiece();
-      } else if(action == String("w")) {
-        if(canRotate(0)) {
-          rotatePiece(0);
+        if(rInput < 350) {
+          // clockwise
+          Serial.println("Checked clockwise");
+          Serial.println(xInput);
+          if(canRotate(0)) {
+            rotatePiece(0);
+            updateLockout(3);
+          }
         }
-      } else if(action == String("s")) {
-        if(canRotate(1)) {
-          rotatePiece(1);
+        if(rInput > 650) {
+          // counter clockwise
+          Serial.println("Checked counter");
+          Serial.println(xInput);
+          if(canRotate(1)) {
+            rotatePiece(1);
+            updateLockout(4);
+          }
         }
       }
     }
 
     // Auto drop (Disabled for testing)
     if(canMove(1)) {
-      // movePiece(1);
+      movePiece(1);
     } else if(dropTick < 2) {
       dropTick++;
     } else {
@@ -173,15 +193,20 @@ void loop() {
     if(!gameStarted) {
       // Reset to Title Screen
       // Reset all variables to default
+      // doorServo.write() // open coin door
     }
   }
 }
 
-
-
-
-
-
+void updateLockout(int actionMade) {
+  if(playerLastMove != actionMade || millis() > playerLastTime + 750) {
+    playerRepeatLockoutTime = millis() + 500;
+  } else {
+    playerRepeatLockoutTime = millis() + 100;
+  }
+  playerLastMove = actionMade;
+  playerLastTime = millis();
+}
 
 // Generates the bag Variable pseudo-randomly since TRUE RANDOM IS BASICALLY IMPOSSIBLE TO DO SIMPLY ON ARDUINO
 void generateBag() {
@@ -212,8 +237,10 @@ void newPiece() {
 
   // Variables for default "spawn" locations of each Tetromino
   int pieceLocations[7][4][2] = {{{3,0},{4,0},{5,0},{6,0}},{{3,1},{4,1},{5,1},{5,0}},{{3,1},{4,1},{5,1},{4,0}},{{4,1},{5,1},{4,0},{5,0}},{{3,1},{4,1},{5,1},{3,0}},{{3,1},{4,1},{4,0},{5,0}},{{5,1},{4,1},{4,0},{3,0}}};
-  double pieceRelatives[7][4][2] = {{{-1.5,-0.5},{-0.5,-0.5},{0.5,-0.5},{1.5,-0.5}},{{-1,0},{0,0},{1,0},{1,-1}},{{-1,0},{0,0},{1,0},{0,-1}},{{-0.5,-0.5},{0.5,-0.5},{-0.5,0.5},{0.5,0.5}},{{-1,0},{0,0},{1,0},{-1,-1}},{{-1,0},{0,0},{0,-1},{1,-1}},{{1,0},{0,0},{1,0},{-1,-1}}};
+  double pieceRelatives[7][4][2] = {{{-1.5,-0.5},{-0.5,-0.5},{0.5,-0.5},{1.5,-0.5}},{{-1,0},{0,0},{1,0},{1,-1}},{{-1,0},{0,0},{1,0},{0,-1}},{{-0.5,-0.5},{0.5,-0.5},{-0.5,0.5},{0.5,0.5}},{{-1,0},{0,0},{1,0},{-1,-1}},{{-1,0},{0,0},{0,-1},{1,-1}},{{1,0},{0,0},{0,-1},{-1,-1}}};
   double pieceRotations[7][2] = {{4.5,0.5},{4,1},{4,1},{4.5,0.5},{4,1},{4,1},{4,1}};
+  
+  
   
   // Will remove this if() later, only here to override the bag
   if(testingBagOverride[bagIndex] == -1) {
@@ -270,16 +297,26 @@ bool canRotate(int direction) {
   }
 
   // Go through each tempRelative to find if any are either out of bounds or overlap with other tiles
+  bool wallKick = false;
   for(int index = 0; index<4; index++) {
     if(inBounds(currentRotationPoint[0]+tempRelatives[index][0],currentRotationPoint[1]+tempRelatives[index][1])) {
       if(mainGrid[int(currentRotationPoint[0]+tempRelatives[index][0])][int(currentRotationPoint[1]+tempRelatives[index][1])] != -1) {
-        return false; // eventually cause to run wallKick checks
+        wallKick = true;
       }
     } else {
-      return false; // eventually cause to run wallKick checks
+      wallKick = true;
     }
   }
-  return true;
+
+  
+  
+  if(wallKick) {
+    int checkingOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/},{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/},{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/}}};
+    int linePieceOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}}},{{{0,0},{2,0},{-1,0},{2,1},{-1,-2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{2,0},{-1,0},{2,1},{-1,-2}}},{{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/}}};
+    // int tempRotation = 
+
+    // for(int index = 0; index)
+  }
 }
 
 // Will rotate the currentPiece in the given direction
