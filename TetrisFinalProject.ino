@@ -67,6 +67,7 @@ int combo = 0;
 
 // Testing Variable
 int testingBagOverride[14] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+bool preventReset = false;
 
 // Read the name of the array... That's what it is
 int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
@@ -91,19 +92,9 @@ void setup() {
   // Idk why it requires 45 and not 90
   matrix.setRotation(45);
 
-  // Show high score on Title Screen
-  score = highScore;
-  drawScoreLabel(-26);
-  updateScore(-26);
-  score = 0;
-
   // Write the Title Screen Text // WORKING HERE // CHANGE TITLE TO BLOCKS INSTEAD OF TETRIS
   // Will move to seperate function when gameOver is added
-  int mainTitleCharIDs[27] = {10,2,10,8,5,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
-  int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
-  for(int mainTitleIndex = 0; mainTitleIndex<27; mainTitleIndex++) {
-    drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
-  }
+  resetTitleScreen();
 }
 
 
@@ -114,7 +105,7 @@ void loop() {
 
   // Check for light detector change, if detected, start game
   // Activates automatically for now for testing purposes
-  if(analogRead(A15) < 500 && millis() > 1000) {
+  if(millis() > 1000 && !preventReset) {
 
     // Clear Title Screen Text
     matrix.fillScreen(0);
@@ -195,10 +186,29 @@ void loop() {
     dropTime = millis();
 
     if(!gameStarted) {
+      resetTitleScreen();
+      preventReset = true;
       // Reset to Title Screen
       // Reset all variables to default
       // doorServo.write() // open coin door
     }
+  }
+}
+
+void resetTitleScreen() {
+  matrix.fillRect(0,0,31,63,0);
+
+  // Show high score on Title Screen
+  score = highScore;
+  drawScoreLabel(-26);
+  updateScore(-26);
+  score = 0;
+
+
+  int mainTitleCharIDs[27] = {10,2,10,8,5,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
+  int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
+  for(int mainTitleIndex = 0; mainTitleIndex<27; mainTitleIndex++) {
+    drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
   }
 }
 
@@ -281,6 +291,10 @@ void newPiece() {
     generateBag();
   }
   updateBlocks(false);
+
+  if(!canMove(0) || !canMove(1) || !canMove(2) || !canRotate(0) || !canRotate(1)) {
+    gameStarted = false;
+  }
 }
 
 // Check if the currentPiece can rotate a given direction (Currently without wall kicks, will add soon)
