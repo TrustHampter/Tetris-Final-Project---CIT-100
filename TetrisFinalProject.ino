@@ -17,7 +17,7 @@ RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 #define MOVEX_PIN A5
 #define MOVEY_PIN A6
 #define ROTATE_PIN A7
-#define BUTTON_PIN 3
+#define BUTTON_PIN 45
 
 // Colors
 #define I_COLOR 2047
@@ -84,7 +84,7 @@ void setup() {
   pinMode(MOVEX_PIN, INPUT);
   pinMode(MOVEY_PIN, INPUT);
   pinMode(ROTATE_PIN, INPUT);
-  pinMode(BUTTON_PIN, INPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   Serial.begin(115200);
   matrix.begin();
 
@@ -161,10 +161,10 @@ void loop() {
             updateLockout(2);
           }
         }
-        // if(yInput < 250) {
-        //   dropPiece();
-        //   updateLockout(5);
-        // }
+        if(buttonPressed == LOW) {
+          dropPiece();
+          updateLockout(5);
+        }
         // if(rInput > 750) {
         //   // clockwise
         //   Serial.println("Checked clockwise");
@@ -295,19 +295,19 @@ bool canRotate(int direction) {
     for(int index = 0; index<4; index++) {
       tempRelatives[index][0] = currentRelatives[index][1]*-1;
       tempRelatives[index][1] = currentRelatives[index][0];
-      tempRotation++;
-      if(tempRotation > 3) {
-        tempRotation = 0;
-      }
+    }
+    tempRotation++;
+    if(tempRotation > 3) {
+      tempRotation = 0;
     }
   } else {
     for(int index = 0; index<4; index++) {
       tempRelatives[index][0] = currentRelatives[index][1];
       tempRelatives[index][1] = currentRelatives[index][0]*-1;
-      tempRotation--;
-      if(tempRotation < 0) {
-        tempRotation = 3;
-      }
+    }
+    tempRotation--;
+    if(tempRotation < 0) {
+      tempRotation = 3;
     }
   }
 
@@ -322,29 +322,26 @@ bool canRotate(int direction) {
       wallKick = true;
     }
   }
-
-  return !wallKick;
   
   if(wallKick) {
-    Serial.println("Wallkick Checking");
     int checkingOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/},{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/},{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/}}};
     int linePieceOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}}},{{{0,0},{2,0},{-1,0},{2,1},{-1,-2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{2,0},{-1,0},{2,1},{-1,-2}}},{{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/}}};
     
 
     bool safeLocationFound = false;
     for(int index = 0; index<5; index++) {
-      for(int jndex = 0; jndex<4; index++) {
-        int safeCount = 0;
-        int posToCheck[2] = {currentRotationPoint[0] + tempRelatives[jndex][0] + checkingOffsets[currentRotation][tempRotation][index][0],currentRotationPoint[1] + tempRelatives[jndex][1] + checkingOffsets[currentRotation][tempRotation][index][1]};
+      int safeCount = 0;
+      for(int jndex = 0; jndex<4; jndex++) {
+        int posToCheck[2] = {int(currentRotationPoint[0] + tempRelatives[jndex][0]) + checkingOffsets[currentRotation][tempRotation][index][0],int(currentRotationPoint[1] + tempRelatives[jndex][1]) + checkingOffsets[currentRotation][tempRotation][index][1]};
         if(currentType == 0) {
           posToCheck[0] = currentRotationPoint[0] + tempRelatives[jndex][0] + linePieceOffsets[currentRotation][tempRotation][index][0];
           posToCheck[1] = currentRotationPoint[0] + tempRelatives[jndex][1] + linePieceOffsets[currentRotation][tempRotation][index][1];
         }
+
         if(inBounds(posToCheck[0],posToCheck[1])) {
           if(mainGrid[posToCheck[0]][posToCheck[1]] == -1) {
             safeCount++;
-            Serial.println(safeCount);
-            if(safeCount = 4) {
+            if(safeCount == 4) {
               safeLocationFound = true;
               wallKickBuffer[0] = checkingOffsets[currentRotation][tempRotation][index][0];
               wallKickBuffer[1] = checkingOffsets[currentRotation][tempRotation][index][1];
@@ -365,7 +362,6 @@ bool canRotate(int direction) {
         break;
       }
     }
-
     return safeLocationFound;
   } else {
     return true;
@@ -382,10 +378,18 @@ void rotatePiece(int direction) {
       tempRelatives[index][0] = currentRelatives[index][1]*-1;
       tempRelatives[index][1] = currentRelatives[index][0];
     }
+    currentRotation++;
+    if(currentRotation > 3) {
+      currentRotation = 0;
+    }
   } else {
     for(int index = 0; index<4; index++) {
       tempRelatives[index][0] = currentRelatives[index][1];
       tempRelatives[index][1] = currentRelatives[index][0]*-1;
+    }
+    currentRotation--;
+    if(currentRotation < 0) {
+      currentRotation = 3;
     }
   }
 
@@ -473,6 +477,7 @@ void dropPiece() {
   int rows[4] = {-1,-1,-1,-1};
   for(int scanIndex = 0; scanIndex<4; scanIndex++) {
     if(indexOf(rows, oldLocations[scanIndex][1]) == -1) {
+      rows[indexOf(rows,-1)] = oldLocations[scanIndex][1];
     }
   }
 
