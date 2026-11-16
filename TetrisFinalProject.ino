@@ -16,8 +16,8 @@ RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 // Joystick Pins
 #define MOVEX_PIN A5
 #define MOVEY_PIN A6
-
 #define ROTATE_PIN A7
+#define BUTTON_PIN 3
 
 // Colors
 #define I_COLOR 2047
@@ -66,7 +66,7 @@ unsigned long score = 0;
 int combo = 0;
 
 // Testing Variable
-int testingBagOverride[14] = {6,6,6,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
+int testingBagOverride[14] = {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1};
 
 // Read the name of the array... That's what it is
 int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1},
@@ -84,6 +84,7 @@ void setup() {
   pinMode(MOVEX_PIN, INPUT);
   pinMode(MOVEY_PIN, INPUT);
   pinMode(ROTATE_PIN, INPUT);
+  pinMode(BUTTON_PIN, INPUT);
   Serial.begin(115200);
   matrix.begin();
 
@@ -96,7 +97,7 @@ void setup() {
   updateScore(-26);
   score = 0;
 
-  // Write the Title Screen Text
+  // Write the Title Screen Text // WORKING HERE // CHANGE TITLE TO BLOCKS INSTEAD OF TETRIS
   // Will move to seperate function when gameOver is added
   int mainTitleCharIDs[27] = {10,2,10,8,5,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
   int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
@@ -133,45 +134,48 @@ void loop() {
   }
 
   while(gameStarted) {
-    Serial.println(analogRead(MOVEX_PIN));
     // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and lowers the currentPiece by 1, until forced drop.
     while(millis() < dropTime + 1500) {
       // user inputs ran here
       int xInput = analogRead(MOVEX_PIN);
       int yInput = analogRead(MOVEY_PIN);
       int rInput = analogRead(ROTATE_PIN);
+      int buttonPressed = digitalRead(BUTTON_PIN);
+      
       if(playerRepeatLockoutTime <= millis() ) {
-        if(xInput < 350) {
+        if(xInput > 750) {
           if(canMove(0)) {
             movePiece(0);
             updateLockout(0);
           }
         }
-        if(xInput > 650) {
+        if(xInput < 250) {
           if(canMove(2)) {
             movePiece(2);
             updateLockout(1);
           }
         }
-        if(yInput < 350) {
+        if(yInput > 750) {
           if(canMove(1)) {
             movePiece(1);
             updateLockout(2);
           }
         }
-        if(rInput < 350) {
-          // clockwise
-          Serial.println("Checked clockwise");
-          Serial.println(xInput);
-          if(canRotate(0)) {
-            rotatePiece(0);
-            updateLockout(3);
-          }
-        }
-        if(rInput > 650) {
+        // if(yInput < 250) {
+        //   dropPiece();
+        //   updateLockout(5);
+        // }
+        // if(rInput > 750) {
+        //   // clockwise
+        //   Serial.println("Checked clockwise");
+        //   Serial.println(xInput);
+        //   if(canRotate(0)) {
+        //     rotatePiece(0);
+        //     updateLockout(3);
+        //   }
+        // }
+        if(yInput < 250) {
           // counter clockwise
-          Serial.println("Checked counter");
-          Serial.println(xInput);
           if(canRotate(1)) {
             rotatePiece(1);
             updateLockout(4);
@@ -199,7 +203,7 @@ void loop() {
 }
 
 void updateLockout(int actionMade) {
-  if(playerLastMove != actionMade || millis() > playerLastTime + 750) {
+  if(playerLastMove != actionMade || actionMade == 3 || actionMade == 4 || actionMade == 5) {
     playerRepeatLockoutTime = millis() + 500;
   } else {
     playerRepeatLockoutTime = millis() + 100;
@@ -281,18 +285,29 @@ void newPiece() {
 
 // Check if the currentPiece can rotate a given direction (Currently without wall kicks, will add soon)
 bool canRotate(int direction) {
+  int tempRotation = currentRotation;
   double tempRelatives[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
+  wallKickBuffer[0] = 0;
+  wallKickBuffer[1] = 0;
 
   // Update temporary relative positions to the potential new positions
   if(direction == 0) {
     for(int index = 0; index<4; index++) {
-      tempRelatives[index][0] = currentRelatives[index][1];
-      tempRelatives[index][1] = currentRelatives[index][0]*-1;
+      tempRelatives[index][0] = currentRelatives[index][1]*-1;
+      tempRelatives[index][1] = currentRelatives[index][0];
+      tempRotation++;
+      if(tempRotation > 3) {
+        tempRotation = 0;
+      }
     }
   } else {
     for(int index = 0; index<4; index++) {
-      tempRelatives[index][0] = currentRelatives[index][1]*-1;
-      tempRelatives[index][1] = currentRelatives[index][0];
+      tempRelatives[index][0] = currentRelatives[index][1];
+      tempRelatives[index][1] = currentRelatives[index][0]*-1;
+      tempRotation--;
+      if(tempRotation < 0) {
+        tempRotation = 3;
+      }
     }
   }
 
@@ -308,14 +323,52 @@ bool canRotate(int direction) {
     }
   }
 
-  
+  return !wallKick;
   
   if(wallKick) {
+    Serial.println("Wallkick Checking");
     int checkingOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/},{{0,0},{1,0},{1,-1},{0,2},{1,2}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},{/*Blank space*/},{{0,0},{1,0},{1,1},{0,-2},{1,-2}}},{{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/},{{0,0},{-1,0},{-1,-1},{0,2},{-1,2}},{/*Blank space*/}}};
     int linePieceOffsets[4][4][5][2] = {{{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}}},{{{0,0},{2,0},{-1,0},{2,1},{-1,-2}},{/*Blank space*/},{{0,0},{-1,0},{2,0},{-1,2},{2,-1}},{/*Blank space*/}},{{/*Blank space*/},{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{2,0},{-1,0},{2,1},{-1,-2}}},{{{0,0},{1,0},{-2,0},{1,-2},{-2,1}},{/*Blank space*/},{{0,0},{-2,0},{1,0},{-2,-1},{1,2}},{/*Blank space*/}}};
-    // int tempRotation = 
+    
 
-    // for(int index = 0; index)
+    bool safeLocationFound = false;
+    for(int index = 0; index<5; index++) {
+      for(int jndex = 0; jndex<4; index++) {
+        int safeCount = 0;
+        int posToCheck[2] = {currentRotationPoint[0] + tempRelatives[jndex][0] + checkingOffsets[currentRotation][tempRotation][index][0],currentRotationPoint[1] + tempRelatives[jndex][1] + checkingOffsets[currentRotation][tempRotation][index][1]};
+        if(currentType == 0) {
+          posToCheck[0] = currentRotationPoint[0] + tempRelatives[jndex][0] + linePieceOffsets[currentRotation][tempRotation][index][0];
+          posToCheck[1] = currentRotationPoint[0] + tempRelatives[jndex][1] + linePieceOffsets[currentRotation][tempRotation][index][1];
+        }
+        if(inBounds(posToCheck[0],posToCheck[1])) {
+          if(mainGrid[posToCheck[0]][posToCheck[1]] == -1) {
+            safeCount++;
+            Serial.println(safeCount);
+            if(safeCount = 4) {
+              safeLocationFound = true;
+              wallKickBuffer[0] = checkingOffsets[currentRotation][tempRotation][index][0];
+              wallKickBuffer[1] = checkingOffsets[currentRotation][tempRotation][index][1];
+              if(currentType == 0) {
+                wallKickBuffer[0] = linePieceOffsets[currentRotation][tempRotation][index][0];
+                wallKickBuffer[1] = linePieceOffsets[currentRotation][tempRotation][index][1];
+              }
+              break;
+            }
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+      if(safeLocationFound) {
+        break;
+      }
+    }
+
+    return safeLocationFound;
+  } else {
+    return true;
   }
 }
 
@@ -326,13 +379,13 @@ void rotatePiece(int direction) {
   // Update temporary relative positions to the potential new positions
   if(direction == 0) {
     for(int index = 0; index<4; index++) {
-      tempRelatives[index][0] = currentRelatives[index][1];
-      tempRelatives[index][1] = currentRelatives[index][0]*-1;
+      tempRelatives[index][0] = currentRelatives[index][1]*-1;
+      tempRelatives[index][1] = currentRelatives[index][0];
     }
   } else {
     for(int index = 0; index<4; index++) {
-      tempRelatives[index][0] = currentRelatives[index][1]*-1;
-      tempRelatives[index][1] = currentRelatives[index][0];
+      tempRelatives[index][0] = currentRelatives[index][1];
+      tempRelatives[index][1] = currentRelatives[index][0]*-1;
     }
   }
 
@@ -420,7 +473,6 @@ void dropPiece() {
   int rows[4] = {-1,-1,-1,-1};
   for(int scanIndex = 0; scanIndex<4; scanIndex++) {
     if(indexOf(rows, oldLocations[scanIndex][1]) == -1) {
-      rows[indexOf(rows,-1)] = oldLocations[scanIndex][1];
     }
   }
 
@@ -429,7 +481,7 @@ void dropPiece() {
   while(!inOrder) {
     inOrder = true;
     for(int sortingIndex = 0; sortingIndex<3; sortingIndex++) {
-      if(rows[sortingIndex] > rows[sortingIndex+1]) {
+      if(rows[sortingIndex] < rows[sortingIndex+1]) {
         inOrder = false;
         int tempValue = rows[sortingIndex+1];
         rows[sortingIndex+1] = rows[sortingIndex];
@@ -438,25 +490,29 @@ void dropPiece() {
     }
   }
 
-  // Array for how much each row must be repositioned
-  int rowGrabs[20] = {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 
   // Scan through each row placed within, checking if it is full
   for(int index = 0; index<4; index++) {
     if(rows[index] != -1) {
       bool fullRow = true;
-      for(int jndex = 0; jndex<10; jndex++) {
-        if(mainGrid[jndex][rows[index]] == -1) {
+      for(int col = 0; col<10; col++) {
+        if(mainGrid[col][rows[index]+linesCleared] == -1) {
           fullRow = false;
           break;
         }
       }
-
+      
       // If a row is found to be full, update what lines need to be offset and by how much
       if(fullRow) {
         linesCleared++;
-        for(int backlog = rows[index]; backlog>=0; backlog--) {
-          rowGrabs[backlog+(linesCleared-1)]++;
+        for(int row = rows[index]; row>=0; row--) {
+          for(int col = 0; col<10; col++) {
+            if(row == 0) {
+              mainGrid[col][row] = -1;
+            } else {
+              mainGrid[col][row+linesCleared-1] = mainGrid[col][row+linesCleared-2];
+            }
+          }
         }
       }
     }
@@ -466,22 +522,13 @@ void dropPiece() {
   if(linesCleared > 0) {
     combo++;
 
-    // Reposition grid data
-    for(int row = 19; row>=0; row--) {
-      for(int col = 0; col<10; col++) {
-        if(row - rowGrabs[row] >= 0) { 
-          mainGrid[col][row] = mainGrid[col][row-rowGrabs[row]];
-        } else {
-          mainGrid[col][row] = -1;
-        }
-      }
-    }
+    // Redraw playable grid area
     clearGrid();
     drawGrid();
-
-    // Update score and redraw the new block as it get cleared from the clear/draw from before
-    score+=possibleScores[linesCleared-1]*combo;
     updateBlocks(false);
+
+    // Update score value and display
+    score+=possibleScores[linesCleared-1]*combo;
     updateScore(0);
   } else {
     
