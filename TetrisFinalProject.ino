@@ -1,6 +1,12 @@
+
+
+// Code max/extreme detection for left joystick
+
+
 // Libraries
 #include <RGBmatrixPanel.h>
 #include <EEPROM.h>
+#include <Servo.h>
 
 // RGB Matrix Pins
 #define CLK 11
@@ -14,10 +20,17 @@
 RGBmatrixPanel matrix(A, B, C, D, CLK, LAT, OE, false, 64);
 
 // Joystick Pins
+// xpin cables | blue=ground, brown=power, purple=input
+// ypin cables | white=ground, blue=power, yellow=input
+// rpin cables | blue=ground, white=power, green=input
 #define MOVEX_PIN A5
 #define MOVEY_PIN A6
 #define ROTATE_PIN A7
-#define BUTTON_PIN 45
+
+// Other Pins
+#define LIGHT_SENSOR_PIN A8
+#define DOOR_PIN 4
+#define SFX_PIN 7
 
 // Colors
 #define I_COLOR 2047
@@ -33,6 +46,7 @@ int colorsList[7] = {I_COLOR,L_COLOR,T_COLOR,O_COLOR,J_COLOR,S_COLOR,Z_COLOR};
 // General Variables
 bool gameStarted = false;
 const int eepromAddress = 0;
+Servo doorServo;
 
 // Buffer variables since function can't return arrays
 int truePosBuffer[2] = {-1,-1};
@@ -56,9 +70,15 @@ int oldLocations[4][2] = {{-1,-1},{-1,-1},{-1,-1},{-1,-1}};
 int oldType = -1;
 
 // Player input processing
-int playerLastMove = 0;
-unsigned long playerRepeatLockoutTime = 0;
-unsigned long playerLastTime = 0;
+int playerLastXMove = -1;
+int playerLastYMove = -1;
+int playerLastRMove = -1;
+unsigned long playerXLockout = 0;
+unsigned long playerYLockout = 0;
+unsigned long playerRLockout = 0;
+unsigned long playerLastXTime = 0;
+unsigned long playerLastYTime = 0;
+unsigned long playerLastRTime = 0;
 
 // Score Variables
 unsigned long highScore = EEPROM.read(eepromAddress);
@@ -82,18 +102,25 @@ int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-
                         {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
 
 void setup() {
+  Serial.begin(115200);
+  while(!Serial) {}
+
   pinMode(MOVEX_PIN, INPUT);
   pinMode(MOVEY_PIN, INPUT);
   pinMode(ROTATE_PIN, INPUT);
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-  Serial.begin(115200);
+  pinMode(LIGHT_SENSOR_PIN, INPUT);
+  pinMode(SFX_PIN, OUTPUT);
+  doorServo.attach(DOOR_PIN);
   matrix.begin();
+  doorServo.write(0);
+  while(analogRead(LIGHT_SENSOR_PIN) < 500) {}
+  delay(500);
+  doorServo.write(45);
 
   // Idk why it requires 45 and not 90
   matrix.setRotation(45);
 
-  // Write the Title Screen Text // WORKING HERE // CHANGE TITLE TO BLOCKS INSTEAD OF TETRIS
-  // Will move to seperate function when gameOver is added
+  // Write the Title Screen Text
   resetTitleScreen();
 }
 
@@ -104,8 +131,7 @@ void setup() {
 void loop() {
 
   // Check for light detector change, if detected, start game
-  // Activates automatically for now for testing purposes
-  if(millis() > 1000 && !preventReset) {
+  if(analogRead(LIGHT_SENSOR_PIN) < 400) {
 
     // Clear Title Screen Text
     matrix.fillScreen(0);
@@ -125,59 +151,109 @@ void loop() {
   }
 
   while(gameStarted) {
+
     // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and lowers the currentPiece by 1, until forced drop.
     while(millis() < dropTime + 1500) {
       // user inputs ran here
       int xInput = analogRead(MOVEX_PIN);
       int yInput = analogRead(MOVEY_PIN);
       int rInput = analogRead(ROTATE_PIN);
-      int buttonPressed = digitalRead(BUTTON_PIN);
       
-      if(playerRepeatLockoutTime <= millis() ) {
-        if(xInput > 750) {
-          if(canMove(0)) {
-            movePiece(0);
-            updateLockout(0);
-          }
-        }
-        if(xInput < 250) {
-          if(canMove(2)) {
-            movePiece(2);
-            updateLockout(1);
-          }
-        }
-        if(yInput > 750) {
-          if(canMove(1)) {
-            movePiece(1);
-            updateLockout(2);
-          }
-        }
-        if(buttonPressed == LOW) {
-          dropPiece();
-          updateLockout(5);
-        }
-        // if(rInput > 750) {
-        //   // clockwise
-        //   Serial.println("Checked clockwise");
-        //   Serial.println(xInput);
-        //   if(canRotate(0)) {
-        //     rotatePiece(0);
-        //     updateLockout(3);
-        //   }
-        // }
-        if(yInput < 250) {
-          // counter clockwise
-          if(canRotate(1)) {
-            rotatePiece(1);
-            updateLockout(4);
-          }
+      if(xInput > 750) {
+        xInput = 0;
+      } else if(xInput < 250) {
+        xInput = 1;
+      }
+      if(xInput > 1) {
+        playerXLockout = 0;
+        playerLastXMove = -1;
+      } else if(playerXLockout < millis()) {
+        if(canMove(xInput)) {
+          movePiece(xInput);
+          updateLockout(xInput);
         }
       }
+
+
+      if(yInput > 750) {
+        yInput = 2;
+      } else if(yInput < 50 && xInput >= 250) {
+        yInput = 3;
+      } else if(yInput < 50 && xInput < 250) {
+        yInput = 500;
+      }
+      if(yInput < 4 && playerYLockout < millis()) {
+        if(yInput == 2 && canMove(2)) {
+          movePiece(2);
+        } else if(yInput == 3) {
+          dropPiece();
+        }
+        updateLockout(yInput);
+      }
+
+      if(rInput > 750) {
+        rInput = 4;
+      } else if(rInput < 250) {
+        rInput = 5;
+      }
+      if(rInput > 5) {
+        playerRLockout = 0;
+        playerLastRMove = -1;
+      } else if(playerRLockout < millis()) {
+        if(canRotate(rInput-4)) {
+          rotatePiece(rInput-4);
+          updateLockout(rInput);
+        }
+      }
+
+      
+      // if(playerXLockout <= millis()) {
+      //   if(xInput > 750) {
+      //     if(canMove(0)) {
+      //       movePiece(0);
+      //       updateLockout(0);
+      //     }
+      //   }
+      //   if(xInput < 250) {
+      //     if(canMove(2)) {
+      //       movePiece(2);
+      //       updateLockout(1);
+      //     }
+      //   }
+      // }
+      // if(playerYLockout <= millis()) {
+      //   if(yInput > 750) {
+      //     if(canMove(1)) {
+      //       movePiece(1);
+      //       updateLockout(2);
+      //     }
+      //   }
+      //   if(yInput < 50 && xInput > 200) {
+      //     dropPiece();
+      //     updateLockout(3);
+      //   }
+      // }
+      // if(playerRLockout <= millis()) {
+      //   if(rInput > 750) {
+      //     // clockwise
+      //     if(canRotate(0)) {
+      //       rotatePiece(0);
+      //       updateLockout(4);
+      //     }
+      //   }
+      //   if(rInput < 250) {
+      //     // counter clockwise
+      //     if(canRotate(1)) {
+      //       rotatePiece(1);
+      //       updateLockout(5);
+      //     }
+      //   }
+      // }
     }
 
-    // Auto drop (Disabled for testing)
-    if(canMove(1)) {
-      movePiece(1);
+    // Auto drop
+    if(canMove(2)) {
+      movePiece(2);
     } else if(dropTick < 2) {
       dropTick++;
     } else {
@@ -185,17 +261,44 @@ void loop() {
     }
     dropTime = millis();
 
+    // Catch game end, playing game over sound
     if(!gameStarted) {
       resetTitleScreen();
-      preventReset = true;
+      playSound(227.18,500);
+      playSound(138.59,500);
+      playSound(69.3,500);
       // Reset to Title Screen
       // Reset all variables to default
       // doorServo.write() // open coin door
+      doorServo.write(0);
+      unsigned long doorOpenTime = millis();
+      while(analogRead(LIGHT_SENSOR_PIN) < 500) {
+        if(millis() > doorOpenTime + 10000) {
+          playSound(1046.5,500);
+          playSound(523.25,500);
+        }
+      }
+      delay(500);
+      doorServo.write(45);
     }
   }
 }
 
+// Function to play a sound at a certain frequency for a given amount of time
+void playSound(double hz, int duration) {
+  long PSStartTime = millis();
+  long double actualDelay = (100000/hz);
+  while(millis() < PSStartTime + duration) {
+    digitalWrite(7,HIGH);
+    delayMicroseconds(actualDelay);
+    digitalWrite(7,LOW);
+    delayMicroseconds(actualDelay);
+  }
+}
+
 void resetTitleScreen() {
+
+  // Clear entire matrix
   matrix.fillRect(0,0,31,63,0);
 
   // Show high score on Title Screen
@@ -204,24 +307,78 @@ void resetTitleScreen() {
   updateScore(-26);
   score = 0;
 
-
-  int mainTitleCharIDs[27] = {10,2,10,8,5,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
-  int mainTitleCharLocations[27][2] = {{1,4},{7,4},{12,4},{18,4},{22,4},{27,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
-  for(int mainTitleIndex = 0; mainTitleIndex<27; mainTitleIndex++) {
+  // Draws the other text for the main screen
+  matrix.drawRect(7,4,1,5,TB_COLOR);
+  matrix.drawRect(7,8,3,1,TB_COLOR);
+  int mainTitleCharIDs[26] = {0,7,1,11,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
+  int mainTitleCharLocations[26][2] = {{2,4},{11,4},{16,4},{21,4},{26,4},/*{27,4},*/{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
+  for(int mainTitleIndex = 0; mainTitleIndex<26; mainTitleIndex++) {
     drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
+  }
+
+  Serial.println("Top");
+  printGrid();
+  // reset main grid
+  for(int x = 0; x < 10; x++) {
+    for(int y = 0; y < 20; y++) {
+      mainGrid[x][y] = -1;
+    }
+  }
+  Serial.println("Bottom");
+  printGrid();
+
+  dropTick = 0;
+  oldType = -1;
+  currentType = -1;
+  currentRotation = 0;
+  currentRotationPoint[0] = -1;
+  currentRotationPoint[1] = -1;
+  for(int pos = 0; pos<4; pos++) {
+    oldLocations[pos][0] = -1;
+    oldLocations[pos][1] = -1;
+    currentLocations[pos][0] = -1;
+    currentLocations[pos][1] = -1;
+    currentRelatives[pos][0] = -1;
+    currentRelatives[pos][1] = -1;
   }
 }
 
 void updateLockout(int actionMade) {
-  if(playerLastMove != actionMade || actionMade == 3 || actionMade == 4 || actionMade == 5) {
-    playerRepeatLockoutTime = millis() + 500;
-  } else {
-    playerRepeatLockoutTime = millis() + 100;
+  if(actionMade == 0 || actionMade == 1) {
+    if(playerLastXMove != actionMade) {
+      playerXLockout = millis() + 500;
+    } else {
+      playerXLockout = millis() + 100;
+    }
+    playerLastXMove = actionMade;
+  } else if(actionMade == 2 || actionMade == 3) {
+    if(playerLastYMove != actionMade) {
+      playerYLockout = millis() + 500;
+    } else {
+      playerYLockout = millis() + 100;
+    }
+    playerLastYMove = actionMade;
+  } else if(actionMade == 4 || actionMade == 5) {
+    if(playerLastRMove != actionMade) {
+      playerRLockout = millis() + 500;
+    } else {
+      playerRLockout = millis() + 100;
+    }
+    playerLastRMove = actionMade;
   }
-  playerLastMove = actionMade;
-  playerLastTime = millis();
-}
 
+
+
+
+
+  // if(playerLastMove != actionMade || actionMade == 3 || actionMade == 4 || actionMade == 5) {
+  //   playerRepeatLockoutTime = millis() + 500;
+  // } else {
+  //   playerRepeatLockoutTime = millis() + 100;
+  // }
+  // playerLastMove = actionMade;
+  // playerLastTime = millis();
+  }
 // Generates the bag Variable pseudo-randomly since TRUE RANDOM IS BASICALLY IMPOSSIBLE TO DO SIMPLY ON ARDUINO
 void generateBag() {
 
@@ -248,6 +405,8 @@ void generateBag() {
 
 // Converts the currentPiece variables to oldPiece variables, and generates a new Tetromino
 void newPiece() {
+
+  playerYLockout = millis() + 500;
 
   // Variables for default "spawn" locations of each Tetromino
   int pieceLocations[7][4][2] = {{{3,0},{4,0},{5,0},{6,0}},{{3,1},{4,1},{5,1},{5,0}},{{3,1},{4,1},{5,1},{4,0}},{{4,1},{5,1},{4,0},{5,0}},{{3,1},{4,1},{5,1},{3,0}},{{3,1},{4,1},{4,0},{5,0}},{{5,1},{4,1},{4,0},{3,0}}};
@@ -292,8 +451,16 @@ void newPiece() {
   }
   updateBlocks(false);
 
-  if(!canMove(0) || !canMove(1) || !canMove(2) || !canRotate(0) || !canRotate(1)) {
-    gameStarted = false;
+  if(!canMove(2)) {
+    if(!canMove(0)) {
+      if(!canMove(1)) {
+        if(!canRotate(0)) {
+          if(!canRotate(1)) {
+            gameStarted = false;
+          }
+        }
+      }
+    }
   }
 }
 
@@ -430,9 +597,9 @@ bool canMove(int direction) {
   int directionToCheck[2] = {0,0};
   if(direction == 0) {
     directionToCheck[0]++;
-  } else if(direction == 1) {
-    directionToCheck[1]++;
   } else if(direction == 2) {
+    directionToCheck[1]++;
+  } else if(direction == 1) {
     directionToCheck[0]--;
   }
 
@@ -457,9 +624,9 @@ void movePiece(int direction) {
   int directionToMove[2] = {0,0};
   if(direction == 0) {
     directionToMove[0]++;
-  } else if(direction == 1) {
-    directionToMove[1]++;
   } else if(direction == 2) {
+    directionToMove[1]++;
+  } else if(direction == 1) {
     directionToMove[0]--;
   }
 
@@ -481,8 +648,8 @@ void dropPiece() {
   int possibleScores[4] = {40,100,300,1200};
 
   // Forces down as far as it can and creates new piece
-  while(canMove(1)) {
-    movePiece(1);
+  while(canMove(2)) {
+    movePiece(2);
   }
   newPiece();
 
@@ -542,7 +709,9 @@ void dropPiece() {
     combo++;
 
     // Redraw playable grid area
+    playSound(1046.5,200);
     clearGrid();
+    playSound(523.25,200);
     drawGrid();
     updateBlocks(false);
 
@@ -642,6 +811,12 @@ void updateScore(int yOff) {
   if(score == 0) {
     drawNumber(0,numPos-5,55+yOff);
   }
+
+  // Update highscore
+  if(score>highScore) {
+    highScore = score;
+    EEPROM.write(eepromAddress,score);
+  }
 }
 
 // Draws a number on the screen at the given position
@@ -655,8 +830,8 @@ void drawNumber(int number, int x, int y) {
 
 // Draws a given letter at the given position
 void drawChar(int whichChar, int x, int y) {
-  int charsArrLengths[11] = {13,9,13,10,12,9,12,10,12,10,9};
-  int chars[11][13][2] = {{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,1},{3,3}},
+  int charsArrLengths[12] = {13,9,13,10,12,9,12,10,12,10,9,10};
+  int chars[12][13][2] = {{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,1},{3,3}},
                           {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,3}},
                           {{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,4}},
                           {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,2},{2,4},{3,2},{3,3}},
@@ -666,7 +841,8 @@ void drawChar(int whichChar, int x, int y) {
                           {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,2},{3,3}},
                           {{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{2,0},{2,2},{2,3},{3,1},{3,4}},
                           {{0,1},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,3}},
-                          {{0,0},{1,0},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{4,0}}};
+                          {{0,0},{1,0},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{4,0}},
+                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,2},{2,1},{2,3},{3,0},{3,4}}};
   for(int charIndex = 0; charIndex<charsArrLengths[whichChar]; charIndex++) {
     matrix.drawPixel(x+chars[whichChar][charIndex][0],y+chars[whichChar][charIndex][1],TB_COLOR);
   }
