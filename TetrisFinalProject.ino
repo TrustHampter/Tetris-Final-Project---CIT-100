@@ -274,7 +274,7 @@ void resetTitleScreen() {
   matrix.drawRect(7,4,1,5,TB_COLOR);
   matrix.drawRect(7,8,3,1,TB_COLOR);
   int mainTitleCharIDs[26] = {0,7,1,11,9,4,5,3,4,5,6,9,2,8,10,1,7,5,6,10,7,0,2,3,5,6};
-  int mainTitleCharLocations[26][2] = {{2,4},{11,4},{16,4},{21,4},{26,4},/*{27,4},*/{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
+  int mainTitleCharLocations[26][2] = {{2,4},{11,4},{16,4},{21,4},{26,4},{7,15},{11,15},{16,15},{21,15},{0,40},{5,40},{10,40},{15,40},{20,40},{25,40},{1,47},{6,47},{10,47},{15,47},{21,47},{27,47},{1,54},{6,54},{11,54},{15,54},{20,54}};
   for(int mainTitleIndex = 0; mainTitleIndex<26; mainTitleIndex++) {
     drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
   }
