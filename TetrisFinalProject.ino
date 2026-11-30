@@ -1,8 +1,3 @@
-
-
-// Code max/extreme detection for left joystick
-
-
 // Libraries
 #include <RGBmatrixPanel.h>
 #include <EEPROM.h>
@@ -73,12 +68,10 @@ int oldType = -1;
 int playerLastXMove = -1;
 int playerLastYMove = -1;
 int playerLastRMove = -1;
+unsigned long playerGlobalLockout = 0;
 unsigned long playerXLockout = 0;
 unsigned long playerYLockout = 0;
 unsigned long playerRLockout = 0;
-unsigned long playerLastXTime = 0;
-unsigned long playerLastYTime = 0;
-unsigned long playerLastRTime = 0;
 
 // Score Variables
 unsigned long highScore = EEPROM.read(eepromAddress);
@@ -102,9 +95,12 @@ int mainGrid[10][20] = {{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-
                         {-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
 
 void setup() {
+
+  // Start serial
   Serial.begin(115200);
   while(!Serial) {}
 
+  // Pin setups
   pinMode(MOVEX_PIN, INPUT);
   pinMode(MOVEY_PIN, INPUT);
   pinMode(ROTATE_PIN, INPUT);
@@ -112,6 +108,8 @@ void setup() {
   pinMode(SFX_PIN, OUTPUT);
   doorServo.attach(DOOR_PIN);
   matrix.begin();
+
+  // Test door works, and that no coin is inside
   doorServo.write(0);
   while(analogRead(LIGHT_SENSOR_PIN) < 500) {}
   delay(500);
@@ -154,101 +152,64 @@ void loop() {
 
     // While loop traps player, and actions are detected while inside. When timing condition is met, escapes, and lowers the currentPiece by 1, until forced drop.
     while(millis() < dropTime + 1500) {
-      // user inputs ran here
+
+      // Read Joystick Inputs
       int xInput = analogRead(MOVEX_PIN);
       int yInput = analogRead(MOVEY_PIN);
       int rInput = analogRead(ROTATE_PIN);
       
-      if(xInput > 750) {
-        xInput = 0;
-      } else if(xInput < 250) {
-        xInput = 1;
-      }
-      if(xInput > 1) {
-        playerXLockout = 0;
-        playerLastXMove = -1;
-      } else if(playerXLockout < millis()) {
-        if(canMove(xInput)) {
-          movePiece(xInput);
-          updateLockout(xInput);
+      // Check for global lockout, then take inputs
+      if(playerGlobalLockout < millis()) {
+
+        // Format Horizontal Input Readings
+        if(xInput > 750) {
+          xInput = 0;
+        } else if(xInput < 250) {
+          xInput = 1;
+        }
+        if(xInput > 1) {
+          playerXLockout = 0;
+          playerLastXMove = -1;
+        } else if(playerXLockout < millis()) {
+          if(canMove(xInput)) {
+            movePiece(xInput);
+            updateLockout(xInput);
+          }
+        }
+
+        // Format Vertial Input Readings
+        if(yInput > 750) {
+          yInput = 2;
+        } else if(yInput < 50 && xInput >= 250) {
+          yInput = 3;
+        } else if(yInput < 50 && xInput < 250) {
+          yInput = 500;
+        }
+        if(yInput < 4 && playerYLockout < millis()) {
+          if(yInput == 2 && canMove(2)) {
+            movePiece(2);
+          } else if(yInput == 3) {
+            dropPiece();
+          }
+          updateLockout(yInput);
+        }
+
+        // Format Rotational Input Eeadings
+        if(rInput > 750) {
+          rInput = 4;
+        } else if(rInput < 250) {
+          rInput = 5;
+        }
+        if(rInput > 5) {
+          playerRLockout = 0;
+          playerLastRMove = -1;
+        } else if(playerRLockout < millis()) {
+          if(canRotate(rInput-4)) {
+            rotatePiece(rInput-4);
+            updateLockout(rInput);
+          }
         }
       }
-
-
-      if(yInput > 750) {
-        yInput = 2;
-      } else if(yInput < 50 && xInput >= 250) {
-        yInput = 3;
-      } else if(yInput < 50 && xInput < 250) {
-        yInput = 500;
-      }
-      if(yInput < 4 && playerYLockout < millis()) {
-        if(yInput == 2 && canMove(2)) {
-          movePiece(2);
-        } else if(yInput == 3) {
-          dropPiece();
-        }
-        updateLockout(yInput);
-      }
-
-      if(rInput > 750) {
-        rInput = 4;
-      } else if(rInput < 250) {
-        rInput = 5;
-      }
-      if(rInput > 5) {
-        playerRLockout = 0;
-        playerLastRMove = -1;
-      } else if(playerRLockout < millis()) {
-        if(canRotate(rInput-4)) {
-          rotatePiece(rInput-4);
-          updateLockout(rInput);
-        }
-      }
-
-      
-      // if(playerXLockout <= millis()) {
-      //   if(xInput > 750) {
-      //     if(canMove(0)) {
-      //       movePiece(0);
-      //       updateLockout(0);
-      //     }
-      //   }
-      //   if(xInput < 250) {
-      //     if(canMove(2)) {
-      //       movePiece(2);
-      //       updateLockout(1);
-      //     }
-      //   }
-      // }
-      // if(playerYLockout <= millis()) {
-      //   if(yInput > 750) {
-      //     if(canMove(1)) {
-      //       movePiece(1);
-      //       updateLockout(2);
-      //     }
-      //   }
-      //   if(yInput < 50 && xInput > 200) {
-      //     dropPiece();
-      //     updateLockout(3);
-      //   }
-      // }
-      // if(playerRLockout <= millis()) {
-      //   if(rInput > 750) {
-      //     // clockwise
-      //     if(canRotate(0)) {
-      //       rotatePiece(0);
-      //       updateLockout(4);
-      //     }
-      //   }
-      //   if(rInput < 250) {
-      //     // counter clockwise
-      //     if(canRotate(1)) {
-      //       rotatePiece(1);
-      //       updateLockout(5);
-      //     }
-      //   }
-      // }
     }
 
     // Auto drop
@@ -261,15 +222,16 @@ void loop() {
     }
     dropTime = millis();
 
-    // Catch game end, playing game over sound
+    // Catch game end
     if(!gameStarted) {
+      
+      // Reset to Title Screen, and reset all variables
       resetTitleScreen();
       playSound(227.18,500);
       playSound(138.59,500);
       playSound(69.3,500);
-      // Reset to Title Screen
-      // Reset all variables to default
-      // doorServo.write() // open coin door
+
+      // Spit out coin, alarm after 10 seconds if coin is stuck
       doorServo.write(0);
       unsigned long doorOpenTime = millis();
       while(analogRead(LIGHT_SENSOR_PIN) < 500) {
@@ -296,10 +258,11 @@ void playSound(double hz, int duration) {
   }
 }
 
+// Sets display to Title Screen
 void resetTitleScreen() {
 
   // Clear entire matrix
-  matrix.fillRect(0,0,31,63,0);
+  clearGrid();
 
   // Show high score on Title Screen
   score = highScore;
@@ -316,17 +279,14 @@ void resetTitleScreen() {
     drawChar(mainTitleCharIDs[mainTitleIndex],mainTitleCharLocations[mainTitleIndex][0],mainTitleCharLocations[mainTitleIndex][1]);
   }
 
-  Serial.println("Top");
-  printGrid();
   // reset main grid
   for(int x = 0; x < 10; x++) {
     for(int y = 0; y < 20; y++) {
       mainGrid[x][y] = -1;
     }
   }
-  Serial.println("Bottom");
-  printGrid();
 
+  // Reset all starter variables
   dropTick = 0;
   oldType = -1;
   currentType = -1;
@@ -343,7 +303,10 @@ void resetTitleScreen() {
   }
 }
 
+// Update input lockout based on actionMade
 void updateLockout(int actionMade) {
+
+  // Horizontal Lockout
   if(actionMade == 0 || actionMade == 1) {
     if(playerLastXMove != actionMade) {
       playerXLockout = millis() + 500;
@@ -351,6 +314,8 @@ void updateLockout(int actionMade) {
       playerXLockout = millis() + 100;
     }
     playerLastXMove = actionMade;
+
+    // Vertical Lockout
   } else if(actionMade == 2 || actionMade == 3) {
     if(playerLastYMove != actionMade) {
       playerYLockout = millis() + 500;
@@ -358,6 +323,8 @@ void updateLockout(int actionMade) {
       playerYLockout = millis() + 100;
     }
     playerLastYMove = actionMade;
+
+    // Rotational Lockout
   } else if(actionMade == 4 || actionMade == 5) {
     if(playerLastRMove != actionMade) {
       playerRLockout = millis() + 500;
@@ -366,20 +333,9 @@ void updateLockout(int actionMade) {
     }
     playerLastRMove = actionMade;
   }
+}
 
-
-
-
-
-  // if(playerLastMove != actionMade || actionMade == 3 || actionMade == 4 || actionMade == 5) {
-  //   playerRepeatLockoutTime = millis() + 500;
-  // } else {
-  //   playerRepeatLockoutTime = millis() + 100;
-  // }
-  // playerLastMove = actionMade;
-  // playerLastTime = millis();
-  }
-// Generates the bag Variable pseudo-randomly since TRUE RANDOM IS BASICALLY IMPOSSIBLE TO DO SIMPLY ON ARDUINO
+// Generates the bag Variable pseudo-randomly since TRUE RANDOM IS BASICALLY IMPOSSIBLE TO DO ON ARDUINO
 void generateBag() {
 
   // I think this works to help randomize
@@ -406,7 +362,8 @@ void generateBag() {
 // Converts the currentPiece variables to oldPiece variables, and generates a new Tetromino
 void newPiece() {
 
-  playerYLockout = millis() + 500;
+  // Prevent an insta double drop
+  playerGlobalLockout = millis() + 500;
 
   // Variables for default "spawn" locations of each Tetromino
   int pieceLocations[7][4][2] = {{{3,0},{4,0},{5,0},{6,0}},{{3,1},{4,1},{5,1},{5,0}},{{3,1},{4,1},{5,1},{4,0}},{{4,1},{5,1},{4,0},{5,0}},{{3,1},{4,1},{5,1},{3,0}},{{3,1},{4,1},{4,0},{5,0}},{{5,1},{4,1},{4,0},{3,0}}};
@@ -426,17 +383,15 @@ void newPiece() {
     currentRotation = 0;
   }
 
-  // Cycles through several Variables, changing their data
+  // Cycles through several Variables, changing their data, updating current to old, new to current
   for(int replaceIndex = 0; replaceIndex<4; replaceIndex++) {
     oldLocations[replaceIndex][0] = currentLocations[replaceIndex][0];
     oldLocations[replaceIndex][1] = currentLocations[replaceIndex][1];
     if(inBounds(oldLocations[0][0],oldLocations[0][1])) {
       mainGrid[oldLocations[replaceIndex][0]][oldLocations[replaceIndex][1]] = oldType;
     }
-
     currentLocations[replaceIndex][0] = pieceLocations[currentType][replaceIndex][0];
     currentLocations[replaceIndex][1] = pieceLocations[currentType][replaceIndex][1];
-
     currentRelatives[replaceIndex][0] = pieceRelatives[currentType][replaceIndex][0];
     currentRelatives[replaceIndex][1] = pieceRelatives[currentType][replaceIndex][1];
   }
@@ -451,6 +406,7 @@ void newPiece() {
   }
   updateBlocks(false);
 
+  // Check for game lost (Doesn't fully stop program I guess, allowing permanent runtime by just spamming drop)
   if(!canMove(2)) {
     if(!canMove(0)) {
       if(!canMove(1)) {
@@ -709,9 +665,9 @@ void dropPiece() {
     combo++;
 
     // Redraw playable grid area
-    playSound(1046.5,200);
-    clearGrid();
     playSound(523.25,200);
+    clearGrid();
+    playSound(1046.5,200);
     drawGrid();
     updateBlocks(false);
 
@@ -831,18 +787,7 @@ void drawNumber(int number, int x, int y) {
 // Draws a given letter at the given position
 void drawChar(int whichChar, int x, int y) {
   int charsArrLengths[12] = {13,9,13,10,12,9,12,10,12,10,9,10};
-  int chars[12][13][2] = {{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,1},{3,3}},
-                          {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,3}},
-                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,4}},
-                          {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,2},{2,4},{3,2},{3,3}},
-                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,2},{2,2},{3,0},{3,1},{3,2},{3,3},{3,4}},
-                          {{1,0},{1,4},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{3,4}},
-                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,1},{2,2},{3,0},{3,1},{3,2},{3,3},{3,4}},
-                          {{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,2},{3,3}},
-                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{2,0},{2,2},{2,3},{3,1},{3,4}},
-                          {{0,1},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,3}},
-                          {{0,0},{1,0},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{4,0}},
-                          {{0,0},{0,1},{0,2},{0,3},{0,4},{1,2},{2,1},{2,3},{3,0},{3,4}}};
+  int chars[12][13][2] = {{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,1},{3,3}},{{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,3}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,4}},{{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,2},{2,4},{3,2},{3,3}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,2},{2,2},{3,0},{3,1},{3,2},{3,3},{3,4}},{{1,0},{1,4},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{3,4}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,1},{2,2},{3,0},{3,1},{3,2},{3,3},{3,4}},{{0,1},{0,2},{0,3},{1,0},{1,4},{2,0},{2,4},{3,1},{3,2},{3,3}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,0},{1,2},{2,0},{2,2},{2,3},{3,1},{3,4}},{{0,1},{0,4},{1,0},{1,2},{1,4},{2,0},{2,2},{2,4},{3,0},{3,3}},{{0,0},{1,0},{2,0},{2,1},{2,2},{2,3},{2,4},{3,0},{4,0}},{{0,0},{0,1},{0,2},{0,3},{0,4},{1,2},{2,1},{2,3},{3,0},{3,4}}};
   for(int charIndex = 0; charIndex<charsArrLengths[whichChar]; charIndex++) {
     matrix.drawPixel(x+chars[whichChar][charIndex][0],y+chars[whichChar][charIndex][1],TB_COLOR);
   }
@@ -882,7 +827,7 @@ int indexOf(int arr[], int target) {
   return -1;
 }
 
-// Prints the entire grid into the Serial Monitor (To be removed after testing is complete)
+// Prints the entire grid into the Serial Monitor
 void printGrid() {
   for(int row = 0; row<20; row++) {
     String output = "";
@@ -896,5 +841,3 @@ void printGrid() {
     Serial.println(output);
   }
 }
-
-
